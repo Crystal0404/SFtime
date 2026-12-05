@@ -1,3 +1,4 @@
+use crate::error::ParserError;
 use crate::subscribe_core::CONFIG;
 use crate::subscribe_core::SubscribeData;
 use crate::utils;
@@ -7,19 +8,18 @@ use reqwest::{Client, Error as RError};
 use scraper::selectable::Selectable;
 use scraper::{Html, Selector};
 use serde_json::json;
-use std::error::Error;
 use std::sync::LazyLock;
 
 static CLIENT: LazyLock<Client, fn() -> Client> = LazyLock::new(|| Client::new());
 const UA_KEY: &str = "User-Agent";
 const UA_VALUE: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36";
 
-pub async fn get_subscribe_data(id: &str) -> Result<SubscribeData, Box<dyn Error>> {
+pub async fn get_subscribe_data(id: &str) -> Result<SubscribeData, ParserError> {
     let html_str = get_html(id).await?;
     parser_data(&html_str)
 }
 
-fn parser_data(html_str: &str) -> Result<SubscribeData, Box<dyn Error>> {
+fn parser_data(html_str: &str) -> Result<SubscribeData, ParserError> {
     let html = Html::parse_document(&html_str);
 
     let parser_chapter_title = Selector::parse("h3.chapter-title")?;

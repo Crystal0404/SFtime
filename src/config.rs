@@ -13,6 +13,7 @@ pub struct Config {
     pub port: u32,
     pub search_interval: u64,
     pub start_interval: u64,
+    pub failed_try: u32,
     pub subscribe: HashMap<String, Data>,
 }
 
@@ -31,6 +32,7 @@ impl Config {
             port: 3080,
             search_interval: 300,
             start_interval: 60,
+            failed_try: 3,
             subscribe: HashMap::new(),
         }
     }

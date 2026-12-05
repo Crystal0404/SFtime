@@ -1,10 +1,9 @@
 use crate::config::{Config, Data};
+use crate::error::ParserError;
 use crate::http_utils;
 use crate::utils;
-use jiff::Error as JError;
 use jiff::civil::DateTime;
-use log::{error, info};
-use reqwest::Error;
+use log::{error, info, warn};
 use std::env;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -52,18 +51,28 @@ async fn subscribe_handle(id: &str, data: &Data) {
     info!("成功订阅: {}", data.book_name);
     let mut latest_time: Option<DateTime> = None;
     let mut need_noice = true;
+    let mut failed_count = 0;
     loop {
         let subscribe_data = match http_utils::get_subscribe_data(id).await {
-            Ok(data) => data,
+            Ok(data) => {
+                failed_count = 0;
+                data
+            }
             Err(e) => {
-                if let Some(_) = e.downcast_ref::<JError>() {
-                    error!("[{id}] 更新时间解析出现错误, 订阅进程退出");
-                } else if let Some(_) = e.downcast_ref::<Error>() {
-                    error!("[book_id: {id}] 网络连接出现错误, 订阅进程退出");
-                } else {
-                    error!("[book_id: {id}] 出现未知错误, 订阅进程退出");
+                match e {
+                    ParserError::NetworkError => error!("[{}] 出现网络错误", id),
+                    ParserError::ParserTimeError => error!("[{}] 出现时间解析错误", id),
+                    ParserError::SelectorError => error!("[{}] 出现网页解析错误", id),
                 }
-                break;
+                failed_count += 1;
+                if failed_count > CONFIG.failed_try {
+                    error!("[{}] 已达最大重试次数, 订阅进程退出", id);
+                    break;
+                } else {
+                    warn!("[{}] 重试次数 {}/{}", id, failed_count, CONFIG.failed_try);
+                    tokio::time::sleep(Duration::from_secs(CONFIG.search_interval)).await;
+                    continue;
+                }
             }
         };
         let update_time = subscribe_data.update_time;
