@@ -1512,7 +1512,7 @@ dependencies = [
 
 [[package]]
 name = "sf_time"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 dependencies = [
  "env_logger",
  "jiff",
