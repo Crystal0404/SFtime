@@ -32,8 +32,12 @@ pub fn format_time(time: DateTime) -> String {
     )
 }
 
-pub fn parser_time(time: &str) -> Result<DateTime, JError> {
+pub fn parser_sfacg_time(time: &str) -> Result<DateTime, JError> {
     DateTime::strptime("更新：%Y/%m/%d %H:%M:%S", time)
+}
+
+pub fn parser_tomato_time(time: &str) -> Result<DateTime, JError> {
+    DateTime::strptime("%Y-%m-%d %H:%M", time)
 }
 
 pub fn get_now() -> DateTime {

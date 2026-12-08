@@ -1,6 +1,5 @@
 use log::error;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::fs;
 use std::fs::File;
 use std::io::{BufReader, Write};
@@ -14,26 +13,34 @@ pub struct Config {
     pub search_interval: u64,
     pub start_interval: u64,
     pub failed_try: u32,
-    pub subscribe: HashMap<String, Data>,
+    pub subscribe: Vec<Data>,
 }
 
 #[derive(Serialize, Deserialize)]
 pub struct Data {
+    pub id: String,
     pub author: String,
+    pub platform: Platform,
     pub book_name: String,
     pub publish_groups: Vec<u32>,
     pub noice_groups: Vec<u32>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Platform {
+    SFACG,
+    TOMATO,
 }
 
 impl Config {
     pub fn new() -> Self {
         Config {
             token: String::new(),
-            port: 3080,
+            port: 3010,
             search_interval: 300,
             start_interval: 60,
             failed_try: 3,
-            subscribe: HashMap::new(),
+            subscribe: Vec::new(),
         }
     }
 

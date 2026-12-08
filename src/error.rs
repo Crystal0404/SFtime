@@ -7,6 +7,7 @@ pub enum ParserError {
     NetworkError,
     ParserTimeError,
     SelectorError,
+    NoneError,
 }
 
 impl From<RError> for ParserError {
