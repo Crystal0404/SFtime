@@ -114,7 +114,9 @@ async fn subscribe_handle(data: &Data) {
 async fn on_update(data: &Data, subscribe_data: &SubscribeData) {
     let msg = format!(
         "{}更新啦!\n\
-        《{}》最新章节: {}\n\
+        《{}》\n\
+        最新章节:\n\
+        {}\n\
         更新时间: {}",
         data.author,
         data.book_name,
@@ -153,7 +155,9 @@ async fn debug(group: u32) {
             }
         };
         let msg = format!(
-            "《{}》最新章节: {}\n\
+            "《{}》\n\
+            最新章节:\n\
+            {}\n\
             更新时间: {}",
             &data.book_name,
             subscribe_data.chapter_name,
