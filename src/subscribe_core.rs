@@ -4,13 +4,13 @@ use crate::http_utils;
 use crate::utils;
 use jiff::civil::DateTime;
 use log::{error, info, warn};
+use rand;
 use std::env;
 use std::io;
 use std::string::String;
 use std::sync::LazyLock;
 use std::thread;
 use std::time::Duration;
-use tokio::select;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
@@ -42,7 +42,9 @@ pub async fn async_run() {
             }
         }
     });
-    let process_input_task = tokio::spawn(async move {
+
+    let mut join_set = JoinSet::new();
+    join_set.spawn(async move {
         while let Some(msg) = rx.recv().await {
             match msg.as_str() {
                 "stop" => break,
@@ -50,22 +52,30 @@ pub async fn async_run() {
             }
         }
     });
-    let subscribe_task = tokio::spawn(subscribe());
-    select! {
-        _ = process_input_task => info!("bye~"),
-        _ = subscribe_task => info!("全部订阅进程结束")
+    join_set.spawn(subscribe());
+
+    if let Some(result) = join_set.join_next().await {
+        result.unwrap_or_else(|_| error!("任务出现异常"));
     }
+    join_set.shutdown().await;
+    info!("bye~")
 }
 
 async fn subscribe() {
     let books = CONFIG.subscribe.iter();
     let mut join_set = JoinSet::new();
+    let mut count: usize = 0;
     for data in books {
         join_set.spawn(subscribe_handle(data));
-        tokio::time::sleep(Duration::from_secs(CONFIG.start_interval)).await;
+        count += 1;
+        if count < CONFIG.subscribe.len() {
+            let wait = CONFIG.start_interval + rand::random_range(0..=CONFIG.jitter);
+            tokio::time::sleep(Duration::from_secs(wait)).await;
+        }
     }
 
     join_set.join_all().await;
+    info!("全部订阅进程已结束");
 }
 
 async fn subscribe_handle(data: &Data) {
@@ -73,7 +83,7 @@ async fn subscribe_handle(data: &Data) {
     let id = &data.id;
     let platform = &data.platform;
     let mut latest_time: Option<DateTime> = None;
-    let mut need_noice = true;
+    let mut need_notice = true;
     let mut failed_count = 0;
     loop {
         let subscribe_data = match http_utils::get_subscribe_data(id, platform).await {
@@ -95,19 +105,20 @@ async fn subscribe_handle(data: &Data) {
             }
         };
         let update_time = subscribe_data.update_time;
-        if need_noice && utils::get_diff_min(utils::get_now() - update_time) >= 60 * 24 + 30 {
-            need_noice = false;
+        if need_notice && utils::get_diff_min(utils::get_now() - update_time) >= 60 * 24 + 30 {
+            need_notice = false;
             no_update(&data).await;
         }
         if let Some(latest_data) = latest_time {
             if latest_data != update_time {
                 info!("发现《{}》更新!", data.book_name);
-                need_noice = true;
+                need_notice = true;
                 on_update(data, &subscribe_data).await;
             }
         };
         latest_time = Some(update_time);
-        tokio::time::sleep(Duration::from_secs(CONFIG.search_interval)).await;
+        let wait: u64 = CONFIG.search_interval + rand::random_range(0..=CONFIG.jitter);
+        tokio::time::sleep(Duration::from_secs(wait)).await;
     }
 }
 
