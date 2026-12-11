@@ -1,19 +1,14 @@
 use crate::config::Platform;
 use crate::error::ParserError;
+use crate::http_client::{MILKY_CLIENT, SF_CLIENT, TOMATO_CLIENT};
 use crate::subscribe_core::CONFIG;
 use crate::subscribe_core::SubscribeData;
 use crate::utils;
 use log::error;
-use reqwest::header::HeaderMap;
-use reqwest::{Client, Error as RError};
+use reqwest::Error as RError;
 use scraper::selectable::Selectable;
 use scraper::{Html, Selector};
 use serde_json::json;
-use std::sync::LazyLock;
-
-static CLIENT: LazyLock<Client, fn() -> Client> = LazyLock::new(|| Client::new());
-const UA_KEY: &str = "User-Agent";
-const UA_VALUE: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36";
 
 pub async fn get_subscribe_data(
     id: &str,
@@ -100,23 +95,15 @@ async fn get_html(id: &str, platform: &Platform) -> Result<String, RError> {
         Platform::SFACG => format!("https://book.sfacg.com/Novel/{}", id),
         Platform::TOMATO => format!("https://fanqienovel.com/page/{}", id),
     };
-    CLIENT
-        .get(url)
-        .header(UA_KEY, UA_VALUE)
-        .send()
-        .await?
-        .text()
-        .await
+    let client = match platform {
+        Platform::SFACG => &SF_CLIENT,
+        Platform::TOMATO => &TOMATO_CLIENT,
+    };
+    client.get(url).send().await?.text().await
 }
 
 pub async fn send(group_id: u32, msg: &str) {
     let url = format!("http://127.0.0.1:{}/api/send_group_message", CONFIG.port);
-    let mut headers = HeaderMap::new();
-    headers.insert("Content-Type", "application/json".parse().unwrap());
-    headers.insert(
-        "Authorization",
-        format!("Bearer {}", CONFIG.token).parse().unwrap(),
-    );
     let data = json!({
         "group_id": group_id,
         "message": [
@@ -128,7 +115,7 @@ pub async fn send(group_id: u32, msg: &str) {
             }
         ]
     });
-    match CLIENT.post(url).headers(headers).json(&data).send().await {
+    match MILKY_CLIENT.post(url).json(&data).send().await {
         Ok(response) => match response.status().as_u16() {
             200 => {}
             401 => error!("推送鉴权失败"),
