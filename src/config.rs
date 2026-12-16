@@ -10,10 +10,12 @@ const CONFIG_FILE_NAME: &str = "config.json";
 pub struct Config {
     pub token: String,
     pub port: u32,
-    pub search_interval: u64,
-    pub jitter: u64,
-    pub start_interval: u64,
-    pub failed_try: u32,
+    pub search_interval_secs: u64,
+    pub jitter_secs: u64,
+    pub start_interval_secs: u64,
+    pub max_failed_tries: u32,
+    pub suspend_duration_secs: u64,
+    pub max_suspend_rounds: u32,
     pub subscribe: Vec<Data>,
 }
 
@@ -24,7 +26,7 @@ pub struct Data {
     pub platform: Platform,
     pub book_name: String,
     pub publish_groups: Vec<u32>,
-    pub noice_groups: Vec<u32>,
+    pub notice_groups: Vec<u32>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -38,10 +40,12 @@ impl Config {
         Config {
             token: String::new(),
             port: 3010,
-            search_interval: 300,
-            jitter: 30,
-            start_interval: 60,
-            failed_try: 3,
+            search_interval_secs: 300,
+            jitter_secs: 30,
+            start_interval_secs: 60,
+            max_failed_tries: 3,
+            suspend_duration_secs: 3600,
+            max_suspend_rounds: 3,
             subscribe: Vec::new(),
         }
     }

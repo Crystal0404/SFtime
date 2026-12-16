@@ -31,12 +31,8 @@ pub static TOMATO_CLIENT: LazyLock<Client, fn() -> Client> = LazyLock::new(|| {
         .unwrap()
 });
 
-pub static SF_CLIENT: LazyLock<Client, fn() -> Client> = LazyLock::new(|| {
-    Client::builder()
-        .user_agent(UA)
-        .build()
-        .unwrap()
-});
+pub static SF_CLIENT: LazyLock<Client, fn() -> Client> =
+    LazyLock::new(|| Client::builder().user_agent(UA).build().unwrap());
 
 pub static MILKY_CLIENT: LazyLock<Client, fn() -> Client> = LazyLock::new(|| {
     let mut header = HeaderMap::new();

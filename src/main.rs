@@ -6,5 +6,5 @@ fn main() {
     info!("SFTime版本: {}", env!("CARGO_PKG_VERSION"));
     tokio::runtime::Runtime::new()
         .unwrap()
-        .block_on(subscribe_core::async_run());
+        .block_on(subscribe_core::run());
 }

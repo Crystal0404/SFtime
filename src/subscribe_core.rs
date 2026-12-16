@@ -21,7 +21,7 @@ pub struct SubscribeData {
     pub chapter_name: String,
 }
 
-pub async fn async_run() {
+pub async fn run() {
     if let Ok(g) = env::var("SFTIME_DEBUG") {
         let group: u32 = g.trim().parse().unwrap();
         debug(group).await;
@@ -52,7 +52,7 @@ pub async fn async_run() {
             }
         }
     });
-    join_set.spawn(subscribe());
+    join_set.spawn(run_subscriptions());
 
     if let Some(result) = join_set.join_next().await {
         result.unwrap_or_else(|_| error!("任务出现异常"));
@@ -61,15 +61,15 @@ pub async fn async_run() {
     info!("bye~")
 }
 
-async fn subscribe() {
+async fn run_subscriptions() {
     let books = CONFIG.subscribe.iter();
     let mut join_set = JoinSet::new();
     let mut count: usize = 0;
     for data in books {
-        join_set.spawn(subscribe_handle(data));
+        join_set.spawn(book_loop(data));
         count += 1;
         if count < CONFIG.subscribe.len() {
-            let wait = CONFIG.start_interval + rand::random_range(0..=CONFIG.jitter);
+            let wait = CONFIG.start_interval_secs + rand::random_range(0..=CONFIG.jitter_secs);
             tokio::time::sleep(Duration::from_secs(wait)).await;
         }
     }
@@ -78,31 +78,14 @@ async fn subscribe() {
     info!("全部订阅进程已结束");
 }
 
-async fn subscribe_handle(data: &Data) {
+async fn book_loop(data: &Data) {
     info!("成功订阅: {}", data.book_name);
-    let id = &data.id;
-    let platform = &data.platform;
     let mut latest_time: Option<DateTime> = None;
     let mut need_notice = true;
-    let mut failed_count = 0;
     loop {
-        let subscribe_data = match http_utils::get_subscribe_data(id, platform).await {
-            Ok(data) => {
-                failed_count = 0;
-                data
-            }
-            Err(e) => {
-                log_error(e, &data.book_name);
-                failed_count += 1;
-                if failed_count > CONFIG.failed_try {
-                    error!("[{}] 已达最大重试次数, 订阅进程退出", id);
-                    break;
-                } else {
-                    warn!("[{}] 重试次数 {}/{}", id, failed_count, CONFIG.failed_try);
-                    tokio::time::sleep(Duration::from_secs(CONFIG.search_interval)).await;
-                    continue;
-                }
-            }
+        let subscribe_data = match fetch_with_retry(data).await {
+            Ok(data) => data,
+            Err(_) => break,
         };
         let update_time = subscribe_data.update_time;
         if need_notice && utils::get_diff_min(utils::get_now() - update_time) >= 60 * 24 + 30 {
@@ -117,9 +100,54 @@ async fn subscribe_handle(data: &Data) {
             }
         };
         latest_time = Some(update_time);
-        let wait: u64 = CONFIG.search_interval + rand::random_range(0..=CONFIG.jitter);
-        tokio::time::sleep(Duration::from_secs(wait)).await;
+        wait_normal().await;
     }
+}
+
+async fn fetch_with_retry(data: &Data) -> Result<SubscribeData, ParserError> {
+    let mut failed_tries = 0;
+    let mut suspend_rounds = 0;
+    loop {
+        match http_utils::get_subscribe_data(&data.id, &data.platform).await {
+            Ok(data) => {
+                return Ok(data);
+            }
+            Err(e) => {
+                log_error(e, &data.book_name);
+                if suspend_rounds >= CONFIG.max_suspend_rounds {
+                    error!("《{}》已达最大挂起次数, 订阅进程退出", &data.book_name);
+                    return Err(ParserError::ParserFailedError);
+                } else if failed_tries >= CONFIG.max_failed_tries {
+                    warn!(
+                        "《{}》因解析错误次数过多已挂起, 疑似受到速率限制, 将于{}s后重试",
+                        &data.book_name, CONFIG.suspend_duration_secs
+                    );
+                    failed_tries = 0;
+                    suspend_rounds += 1;
+                    wait_suspend().await;
+                } else {
+                    failed_tries += 1;
+                    error!(
+                        "《{}》出现解析错误, 将于约{}s后尝试重新获取({}/{})",
+                        &data.book_name,
+                        CONFIG.search_interval_secs,
+                        failed_tries,
+                        CONFIG.max_failed_tries
+                    );
+                    wait_normal().await;
+                }
+            }
+        }
+    }
+}
+
+async fn wait_normal() {
+    let wait = CONFIG.search_interval_secs + rand::random_range(0..=CONFIG.jitter_secs);
+    tokio::time::sleep(Duration::from_secs(wait)).await;
+}
+
+async fn wait_suspend() {
+    tokio::time::sleep(Duration::from_secs(CONFIG.suspend_duration_secs)).await;
 }
 
 async fn on_update(data: &Data, subscribe_data: &SubscribeData) {
@@ -141,7 +169,7 @@ async fn on_update(data: &Data, subscribe_data: &SubscribeData) {
 
 async fn no_update(data: &Data) {
     let msg = format!("坏{}已经超过24小时没更新了", data.author);
-    for group in &data.noice_groups {
+    for group in &data.notice_groups {
         http_utils::send(*group, &msg).await;
     }
 }
@@ -153,6 +181,7 @@ fn log_error(e: ParserError, name: &str) {
         ParserError::SelectorError | ParserError::NoneError => {
             error!("《{}》出现网页解析错误", name)
         }
+        _ => {}
     }
 }
 
