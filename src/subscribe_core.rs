@@ -162,16 +162,24 @@ async fn on_update(data: &Data, subscribe_data: &SubscribeData) {
         subscribe_data.chapter_name,
         utils::format_time(subscribe_data.update_time)
     );
-    for group in &data.publish_groups {
-        http_utils::send(*group, &msg).await;
-    }
+    send_groups(msg, &data.publish_groups).await;
 }
 
 async fn no_update(data: &Data) {
     let msg = format!("坏{}已经超过24小时没更新了", data.author);
-    for group in &data.notice_groups {
-        http_utils::send(*group, &msg).await;
+    send_groups(msg, &data.publish_groups).await;
+}
+
+async fn send_groups(msg: String, groups: &Vec<u32>) {
+    let mut join_set = JoinSet::new();
+    for group in groups {
+        let group = *group;
+        let msg = msg.clone();
+        join_set.spawn(async move {
+            http_utils::send(group, msg.as_str()).await;
+        });
     }
+    join_set.join_all().await;
 }
 
 fn log_error(e: ParserError, name: &str) {
