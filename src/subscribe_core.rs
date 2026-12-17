@@ -167,7 +167,7 @@ async fn on_update(data: &Data, subscribe_data: &SubscribeData) {
 
 async fn no_update(data: &Data) {
     let msg = format!("坏{}已经超过24小时没更新了", data.author);
-    send_groups(msg, &data.publish_groups).await;
+    send_groups(msg, &data.notice_groups).await;
 }
 
 async fn send_groups(msg: String, groups: &Vec<u32>) {
