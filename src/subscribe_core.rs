@@ -104,19 +104,22 @@ async fn book_loop(data: &Data) {
     }
 }
 
-async fn fetch_with_retry(data: &Data) -> Result<SubscribeData, ParserError> {
+async fn fetch_with_retry(data: &Data) -> Result<SubscribeData, ()> {
     let mut failed_tries = 0;
     let mut suspend_rounds = 0;
     loop {
         match http_utils::get_subscribe_data(&data.id, &data.platform).await {
-            Ok(data) => {
-                return Ok(data);
+            Ok(subscribe_data) => {
+                if failed_tries != 0 || suspend_rounds != 0 {
+                    info!("《{}》重试成功~", &data.book_name)
+                }
+                return Ok(subscribe_data);
             }
             Err(e) => {
                 log_error(e, &data.book_name);
                 if suspend_rounds >= CONFIG.max_suspend_rounds {
                     error!("《{}》已达最大挂起次数, 订阅进程退出", &data.book_name);
-                    return Err(ParserError::ParserFailedError);
+                    return Err(());
                 } else if failed_tries >= CONFIG.max_failed_tries {
                     warn!(
                         "《{}》因解析错误次数过多已挂起, 疑似受到速率限制, 将于{}s后重试",
@@ -127,7 +130,7 @@ async fn fetch_with_retry(data: &Data) -> Result<SubscribeData, ParserError> {
                     wait_suspend().await;
                 } else {
                     failed_tries += 1;
-                    error!(
+                    warn!(
                         "《{}》出现解析错误, 将于约{}s后尝试重新获取({}/{})",
                         &data.book_name,
                         CONFIG.search_interval_secs,
@@ -138,6 +141,7 @@ async fn fetch_with_retry(data: &Data) -> Result<SubscribeData, ParserError> {
                 }
             }
         }
+        info!("《{}》开始重试", &data.book_name)
     }
 }
 
@@ -189,7 +193,6 @@ fn log_error(e: ParserError, name: &str) {
         ParserError::SelectorError | ParserError::NoneError => {
             error!("《{}》出现网页解析错误", name)
         }
-        _ => {}
     }
 }
 

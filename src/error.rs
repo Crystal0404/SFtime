@@ -8,7 +8,6 @@ pub enum ParserError {
     ParserTimeError,
     SelectorError,
     NoneError,
-    ParserFailedError,
 }
 
 impl From<RError> for ParserError {

@@ -13,7 +13,7 @@ def main():
     file_iter = TARGET_PATH.rglob("*.exe")
     exe_file = next(file_iter)
     Path("./.output").mkdir(parents=True, exist_ok=True)
-    exe_file.replace(f"./.output/SFTime_v{version}.exe")
+    exe_file.replace(f"./.output/SFtime_v{version}.exe")
 
 
 if __name__ == "__main__":
